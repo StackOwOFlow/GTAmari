@@ -114,7 +114,7 @@ local function put_back(item)
   game.let_go(item.pin)
 end
 
-local push, lead
+local push, lead, double_back
 local function things(n) return n == 1 and "1 thing" or n .. " things" end
 
 local function stop(why)
@@ -137,6 +137,10 @@ local function stop(why)
     local ok, err = pcall(game.resize, 1)
     local ok2, err2 = pcall(game.lift, b.giant, 0)
     if not (ok and ok2) then vh.log("could not give you your size back: " .. tostring(err or err2)) end
+  end
+  for _, h in ipairs(b.homes) do
+    local ok, err = pcall(double_back, h)
+    if not ok then vh.log("could not show one again: " .. tostring(err)) end
   end
   for _, item in ipairs(b.items) do   -- one that fails must not leave the others stuck
     local ok, err = pcall(put_back, item)
@@ -203,7 +207,7 @@ local function start()
   local radius = d and size.longest(d) / 2 or BALL_RADIUS
   game.solid(e, false)
   ball = {entity = e, pos = at, rot = V.identity(), radius = radius, least = radius, angle = angle, items = {},
-    count = 0, look = 0, scan_at = 0, last = vh.ticks(), vel = V.new(0, 0, 0), stood = p, level = p.z - FEET, ground = p.z - FEET, hit_at = 0, hits = {n = 0, last = 0}, loose = {}, buried = {},
+    count = 0, look = 0, homes = {}, home = 0, scan_at = 0, last = vh.ticks(), vel = V.new(0, 0, 0), stood = p, level = p.z - FEET, ground = p.z - FEET, hit_at = 0, hits = {n = 0, last = 0}, loose = {}, buried = {},
     near = {}, fit = {}, taken = {}, gone = {}, rows = {}, copies = {}, map_at = 0, fit_at = 0, hop_at = 0, reach = 0,
     size = 1, asked = 1, sized = 1, lifted = 0, radii = 0, frame = 16, slow = 0, copy_at = 0, kind = 0,
     base = radius, core = radius, core_to = radius, scale = 1, asked_scale = 1, bury_at = 0, goal = goal.new()}
@@ -326,13 +330,45 @@ function bury(i)
     return
   end
   old.entity = game.held(old.entity, old.pin)
-  if not game.exists(old.entity) then return game.let_go(old.pin) end
+  if not game.exists(old.entity) then
+    old.lost = true
+    return game.let_go(old.pin)
+  end
   game.detach(old.entity, old.pin == nil)   -- people and cars awake
   game.move(old.entity, old.pos)
   game.turn(old.entity, old.rot)
   game.show(old.entity, false)
   if not old.pin then game.freeze(old.entity, true) old.frozen = true end   -- or it falls through the ground
   ball.buried[#ball.buried + 1] = old
+end
+
+-- The game forgets objects it is far from, also those the ball has, and puts a new one in the old place when you come
+-- back. So one place a frame is looked at, and a new one there is hidden too. HOMES: {item =, pos =, double =, pin =}.
+local HOME_NEAR = 200   -- m from the ball
+local function look_home()
+  local b = ball
+  if #b.homes == 0 or game.handles() < HANDLES_OUT then return end
+  b.home = b.home % #b.homes + 1
+  local h = b.homes[b.home]
+  if V.dist(h.pos, b.pos) > HOME_NEAR + b.radius then return end
+  for _, e in ipairs(game.objects(h.pos, 0.5)) do
+    if vh.model_key(e) == h.item.model and game.visible(e) and V.dist(game.pos(e), h.pos) < 0.3
+      and not game.on(e, b.entity) and not select(2, flying(e, h.item.model)) then
+      game.let_go(h.pin)
+      h.double, h.pin = e, game.pin(e, "object")
+      game.show(e, false)
+    end
+  end
+end
+
+-- At the end, before anything is put back: the new one takes the place of a thing the game forgot.
+function double_back(h)
+  if not h.double then return end
+  local item = h.item
+  local own = game.held(item.original or item.entity, item.pin)
+  local double = game.held(h.double, h.pin)
+  if game.exists(double) and (item.lost or not game.exists(own)) then game.show(double, true) end
+  game.let_go(h.pin)
 end
 
 local function take(e, kind, d)
@@ -345,6 +381,7 @@ local function take(e, kind, d)
   if i then   -- it was on the ball before: home is still where it was first found
     local old = table.remove(ball.loose, i).item
     item.pos, item.rot = old.pos, old.rot
+    for _, h in ipairs(ball.homes) do if h.item == old then h.item = item end end
     if old.original then
       game.let_go(item.pin)
       item.original, item.pin = old.original, old.pin
@@ -352,6 +389,7 @@ local function take(e, kind, d)
       game.let_go(old.pin)
     end
   end
+  if kind == "object" and not i then ball.homes[#ball.homes + 1] = {item = item, pos = item.pos} end
   if size.speck(d, ball.radius, ball.slow) and not item.original then
     ball.buried[#ball.buried + 1] = item
     game.show(e, false)
@@ -368,6 +406,7 @@ local function take(e, kind, d)
     refused[model] = true
     if not ball then return end   -- the mode ended while the copy was being made, and put it back
     table.remove(ball.items)
+    if ball.homes[#ball.homes] and ball.homes[#ball.homes].item == item then table.remove(ball.homes) end
     e = game.held(e, item.pin)
     if game.exists(e) then game.solid(e, true) end
     return game.let_go(item.pin)
@@ -1122,6 +1161,7 @@ local function step()
   timed("scan", scan)
   if not ball then return end
   look_after()
+  look_home()
   if now >= ball.fit_at then
     ball.fit_at = now + BIG_SCAN_MS / 2
     timed("map", scan_map)

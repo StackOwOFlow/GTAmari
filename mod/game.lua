@@ -228,6 +228,18 @@ function G.next(s)
 end
 function G.swept(s) native("ITEMSET::DESTROY_ITEMSET", s.set) end
 
+-- The objects within RADIUS of AT.
+function G.objects(at, radius)
+  local s, found = G.sweep(at, radius, 3), {}
+  local e = G.next(s)
+  while e ~= nil do
+    if e then found[#found + 1] = e end
+    e = G.next(s)
+  end
+  G.swept(s)
+  return found
+end
+
 function G.near(at, radius)
   local found = {}
   for _, k in ipairs(KINDS) do

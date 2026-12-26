@@ -389,6 +389,28 @@ test("someone who slips off the ball, or back into a scene, is put on it again; 
   close(V.dist(person.pos, home), 0, "home")
 end)
 
+test("the game puts a new one where the ball took a thing: hidden for the round, and one of them is there after it", function()
+  for _, forgot in ipairs({false, true}) do
+    fake.reset()
+    W.load()
+    local half = V.new(0.05, 0.05, 0.05)
+    local can = W.thing("object", V.new(0, 2.5, 0.05), half)
+    on()
+    W.walk(0, 2, 150)
+    eq(can.parent, W.ball, "on the ball")
+    if forgot then can.deleted = true end
+    local new = W.thing("object", V.new(0, 2.5, 0.05), half, {model = can.model})
+    fake.frame(20)
+    eq(new.hidden, true, "the new one is hidden")
+    eq(new.parent, nil, "and stays there")
+    fake.press("PAGEDOWN")
+    eq(errors(), nil, "errors")
+    eq(new.hidden == true, not forgot, "the new one after the round")
+    if not forgot then close(can.pos.y, 2.5, "the first one is home") eq(can.hidden, false, "and shown") end
+    eq(W.pins, 0, "pins")
+  end
+end)
+
 test("the story's things, held things, and the player are left alone", function()
   W.load()
   local small = V.new(0.05, 0.05, 0.05)
