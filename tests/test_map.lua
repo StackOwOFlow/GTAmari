@@ -18,6 +18,15 @@ end
 local function plugin(list)
   fake.models[0x1234] = {name = "wall", kind = "object"}
   fake.mod_vh.on("gtamap_near", function() fake.mod_vh.emit("gtamap_list", {list = list}) end)
+  fake.mod_vh.on("gtamap_make", function(_, v)
+    local e = fake.mod_vh.spawn_object(tonumber(v.key), V.new(v.x, v.y, v.z))
+    local a, b = tostring(e):match("^entity 0?[xX]?(%x+):0?[xX]?(%x+)$")
+    if e then
+      fake.mod_vh.native("ENTITY::FREEZE_ENTITY_POSITION", e, true)
+      fake.mod_vh.native("ENTITY::SET_ENTITY_COLLISION", e, false, false, false)
+    end
+    fake.mod_vh.emit("gtamap_made", {id = v.id, a = a or "0", b = b or "0"})
+  end)
 end
 local function solid(at, half) W.wall(V.sub(at, half), V.add(at, half)) end
 

@@ -6,6 +6,8 @@
 - Buildings the ball took stay gone when you look back from far away or return later.
 - People who sit, lean or stand in a scene come along with the ball.
 - A new copy the game puts where the ball took an object is hidden for the round.
+- Faster: the walk costs about a third of what it did, and the ball no longer stops while a building is copied. The plugin and the
+  scripts have to be from the same version.
 
 ## 0.1.0
 

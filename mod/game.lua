@@ -82,12 +82,16 @@ end
 -- How many more handles the game can give scripts this frame. Every thing a search finds takes one, and so do the copies;
 -- out of them the game crashes (1850 in all, over 1700 in use around a 45 m ball).
 local HANDLES = 0x98F84A0
+-- Reading it is slow, so with plenty left (MANY) the last answer counts for 100 ms.
+local MANY, left, left_at = 700, 0, 0
 function G.handles()
+  if left > MANY and vh.ticks() - left_at < 100 then return left end
   local at = vh.mem_read(vh.game_base() + HANDLES, 8)
   local t = at and vh.mem_read(string.unpack("<I8", at), 20)
   if not t then return math.huge end
   local all, used = string.unpack("<I4I4", t, 13)
-  return all - used
+  left, left_at = all - used, vh.ticks()
+  return left
 end
 
 function G.spawn(model, at)
@@ -268,13 +272,34 @@ function G.map_hide(e) vh.emit("gtamap_take", {e = e}) end
 function G.map_whole(f) vh.on("gtamap_whole", function(_, v) if type(v) == "table" and v.list then f(v.list) end end) end
 function G.map_row(e) vh.emit("gtamap_row", {e = e}) end
 function G.map_back() vh.emit("gtamap_back", {}) end
--- A piece's stand-in, in its place, or nil. It waits some frames.
+-- Copies come from the plugin: vh.spawn_object holds up all of Lua until the game has made one, 2 to 6 frames in which the
+-- ball and the camera stood still. WAITING: by number, true, then what came.
+local MADE_MS = 3000
+local waiting, asked = {}, 0
+vh.on("gtamap_made", function(_, v)
+  local id = type(v) == "table" and math.tointeger(v.id)
+  if id and waiting[id] then waiting[id] = v end
+end)
+-- A piece's stand-in, in its place, or nil. It waits some frames: only from vh.after.
 function G.map_copy(p)
-  local e = G.spawn(math.tointeger(tonumber(p.key)), p.pos)
-  if e then
-    G.solid(e, false)
-    G.turn(e, p.rot)
+  asked = asked + 1
+  local id, till = asked, vh.ticks() + MADE_MS
+  waiting[id] = true
+  vh.emit("gtamap_make", {id = id, key = p.key, x = p.pos.x, y = p.pos.y, z = p.pos.z})
+  while waiting[id] == true and vh.ticks() < till do vh.wait(0) end
+  local v = waiting[id]
+  waiting[id] = nil
+  if v == true then
+    vh.emit("gtamap_drop", {id = id})
+    return nil
   end
+  local a, b = hex(v.a), hex(v.b)
+  if not a or not b or a == 0 and b == 0 then return nil end
+  cell.buf:set_i64(cell.skip, a)
+  cell.buf:set_i64(cell.skip + 8, b)
+  local e = cell.buf:entity(cell.skip)
+  if not G.exists(e) then return nil end
+  G.turn(e, p.rot)
   return e
 end
 
@@ -332,17 +357,23 @@ end
 -- PED's legs walking and its arms working at the ball: it is put behind the ball every frame, so the game shows it
 -- standing. PHASE: where in the step, a turn is one of each leg. MUCH: 0 (stands) to 1.
 local LEGS = {"SKEL_L_THIGH", "SKEL_L_CALF", "SKEL_R_THIGH", "SKEL_R_CALF"}
+-- Turning a bone is slow (half a ms each, ViceHook 0.30): only one leg or the arms and the back a frame, in turns.
+local TURNS, turn = {"L", "R", "UP"}, 0
 function G.steps(ped, phase, much)
   if much <= 0 then
     for _, bone in ipairs(LEGS) do vh.bone_rotation_clear(ped, bone) end
     return
   end
-  for i, side in ipairs({"L", "R"}) do
-    local a = phase + (i - 1) * math.pi
+  turn = turn % #TURNS + 1
+  local side = TURNS[turn]
+  if side ~= "UP" then
+    local a = phase + (side == "R" and math.pi or 0)
     vh.bone_rotation(ped, "SKEL_" .. side .. "_THIGH", 0, 0, (42 * math.sin(a) + 4) * much)
     vh.bone_rotation(ped, "SKEL_" .. side .. "_CALF", 0, 0, -(12 + 58 * math.max(0, math.cos(a))) * much)   -- the knee bends while the leg comes forward
-    local arm, by = "SKEL_" .. side .. "_UPPERARM", 12 * math.sin(a + math.pi) * much
-    vh.bone_rotation(ped, arm, PUSH[arm][1], PUSH[arm][2], PUSH[arm][3] + by)
+    return
+  end
+  for bone, by in pairs({SKEL_L_UPPERARM = -12 * math.sin(phase) * much, SKEL_R_UPPERARM = 12 * math.sin(phase) * much}) do
+    vh.bone_rotation(ped, bone, PUSH[bone][1], PUSH[bone][2], PUSH[bone][3] + by)
   end
   local spine = PUSH.SKEL_SPINE1
   vh.bone_rotation(ped, "SKEL_SPINE1", spine[1], spine[2] + 4 * math.sin(phase) * much, spine[3] + 8 * much)

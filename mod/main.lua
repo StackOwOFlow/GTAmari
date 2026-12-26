@@ -535,14 +535,9 @@ local function split(list)
 end
 game.map_whole(function(list) vh.after(0, function() safely(function() split(list) end) end) end)
 
--- A building or a wall sticks: a copy of it goes on the ball and the plugin hides the real one.
-local function take_piece(p)
+-- A building or a wall sticks: COPY, a copy of it, goes on the ball and the plugin hides the real one.
+local function stick_piece(p, copy)
   local b = ball
-  if not p.copy and not (paced() and make_room()) then return end
-  b.taken[p.id] = true   -- first, so one that fails isn't tried again and again
-  local copy = p.copy or game.map_copy(p)
-  if not copy then refused[p.key] = true return end
-  if ball ~= b then return p.copy or game.delete(copy) end   -- the mode ended while the copy was being made
   local item = {entity = copy, piece = p, dims = p.dims, pos = p.pos, rot = p.rot}
   local offset, rot = stick.place({pos = core_pos(), rot = b.rot, radius = b.radius}, p.ground and map.flip(p) or item)
   if b.inflated then offset, item.far = stick.lift(offset, rot, p.dims, b.scale * b.base) end
@@ -561,6 +556,24 @@ local function take_piece(p)
   b.count, b.radii = b.count + 1, b.radii + size.radius(p.dims)
   sound.play(size.radius(p.dims) > b.radius * LARGE and "thud" or "pop")
   if #b.items > MOST_ITEMS then bury(smallest()) end
+end
+
+-- The copy takes some frames, and the ball rolls on meanwhile. COPYING: the piece it is made of, one at a time.
+local function take_piece(p)
+  local b = ball
+  if not p.copy and (b.copying or not (paced() and make_room())) then return end
+  b.taken[p.id] = true   -- first, so one that fails isn't tried again and again
+  if p.copy then return stick_piece(p, p.copy) end
+  b.copying = p
+  vh.after(0, function()
+    safely(function()
+      local copy = game.map_copy(p)
+      b.copying = nil
+      if not copy then refused[p.key] = true return end
+      if ball ~= b then return game.delete(copy) end   -- the mode ended meanwhile
+      stick_piece(p, copy)
+    end)
+  end)
 end
 
 -- Pieces that are specks next to the ball: a copy costs a hitch, so it takes them, the whole row, without one.
@@ -597,6 +610,7 @@ local function scan_map()
       end
     end
   end
+  if b.copying and not b.copying.ground then fit[#fit + 1] = b.copying end   -- on its way: no wall any more
   b.fit = fit
   for _, p in ipairs(all) do
     if not p.copy and size.speck(p.dims, b.radius, b.slow) then
@@ -607,7 +621,7 @@ local function scan_map()
         return game.map_row(p.e)
       end
     elseif stick.touches(b, p) then
-      return take_piece(p)   -- one at a time: a copy takes some frames
+      return take_piece(p)
     end
   end
 end

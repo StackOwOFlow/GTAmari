@@ -5,8 +5,11 @@
 // Events in:  gtamap_near {"x","y","z","r","least","most","id"}  the pieces with a box within R of there, LEAST to MOST m long
 //             gtamap_row {"e"}                            all the pieces of one row
 //             gtamap_take {"e"}                           out of the picture, until gtamap_back {} puts all back
+//             gtamap_make {"id","key","x","y","z"}        a copy of model KEY there, frozen and not solid, without holding up Lua
+//             gtamap_drop {"id"}                          nobody waits for that copy any more
 //             gtamap_size {"size"}                        you, this many times your own size; 1: as the game has you
-// Events out: gtamap_sized {"size"} when you are that size. You grow from the hips: lifting you is up to the mod.
+// Events out: gtamap_made {"id","a","b"}: the two halves of the copy's handle; "0" when the game refused.
+//             gtamap_sized {"size"} when you are that size. You grow from the hips: lifting you is up to the mod.
 //             gtamap_list, gtamap_whole {"id","took","list":[{"key","e","i","n":in its row,"m":[12 numbers],"lo","hi"}]}
 #define NOMINMAX
 #include <windows.h>
@@ -508,6 +511,49 @@ void onBack(const char*, const char*, void*) {
     g_rounds++;
 }
 
+// Copies. The game takes some frames to make one, and vh.spawn_object holds up all of Lua until then: the ball and the
+// camera stood still. This is a script of its own, so nothing waits for it.
+struct Make { int id; uint64_t key; Vector3 at; };
+std::vector<Make> g_makes;
+std::vector<int> g_drops;
+void onMake(const char*, const char* json, void*) {
+    Make m{int(num(json, "id", 0)), hex(json, "key"), {}};
+    m.at.x = float(num(json, "x", 0)), m.at.y = float(num(json, "y", 0)), m.at.z = float(num(json, "z", 0));
+    g_makes.push_back(m);
+}
+void onDrop(const char*, const char* json, void*) { g_drops.push_back(int(num(json, "id", 0))); }
+bool dropped(int id) {
+    const auto it = std::find(g_drops.begin(), g_drops.end(), id);
+    if (it == g_drops.end()) return false;
+    g_drops.erase(it);
+    return true;
+}
+constexpr uint64_t kFreeze = 0x294E68AB82610485, kCollide = 0xF6BAC47309907DF6, kDelete = 0x42E65B68B32C7387;
+void makeCopies() {
+    for (;; scriptWait(0)) {
+        if (g_makes.empty()) {
+            g_drops.clear();
+            continue;
+        }
+        const Make m = g_makes.front();
+        g_makes.erase(g_makes.begin());
+        if (dropped(m.id)) continue;
+        alignas(16) Entity e{};
+        const bool made = spawnObject(m.key, m.at, &e) && e.valid();
+        if (made) {
+            vh::invoke<void>(kFreeze, e, true);
+            vh::invoke<void>(kCollide, e, false, false, false);
+            if (dropped(m.id)) {
+                vh::invoke<void>(kDelete, &e);
+                continue;
+            }
+        }
+        char s[96];
+        snprintf(s, sizeof(s), "{\"id\":%d,\"a\":\"%llx\",\"b\":\"%llx\"}", m.id, (unsigned long long)(made ? e.a : 0), (unsigned long long)(made ? e.b : 0));
+        eventEmit("gtamap_made", s);
+    }
+}
+
 }  // namespace
 
 BOOL APIENTRY DllMain(HMODULE module, DWORD why, void*) {
@@ -519,6 +565,8 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD why, void*) {
             eventSubscribe(self, "gtamap_row", onRow, nullptr);
             eventSubscribe(self, "gtamap_take", onTake, nullptr);
             eventSubscribe(self, "gtamap_back", onBack, nullptr);
+            eventSubscribe(self, "gtamap_make", onMake, nullptr);
+            eventSubscribe(self, "gtamap_drop", onDrop, nullptr);
             eventSubscribe(self, "gtamap_size", onSize, nullptr);
             eventSubscribe(self, "gtamap_ball", onBall, nullptr);
             for (;; frame()) {
@@ -532,6 +580,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD why, void*) {
                 if (!g_taken.empty()) settle();
             }
         });
+        scriptRegisterAdditionalThread(module, makeCopies);
     } else if (why == DLL_PROCESS_DETACH) {
         scriptUnregister(module);
         undress();

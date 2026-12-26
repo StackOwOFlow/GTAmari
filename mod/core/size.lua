@@ -33,7 +33,7 @@ function S.speck(d, radius, slow)
   return S.longest(d) < radius * share * (S.SPECK + (S.SPECK_SLOW - S.SPECK) * (slow or 0))
 end
 
-S.GOOD, S.BAD = 20, 28   -- ms a frame
+S.GOOD, S.BAD = 24, 30   -- ms a frame
 -- How slow the game is, from SLOW: up while frames take over BAD ms on average, down while under GOOD.
 function S.slow(slow, frame, dt)
   if frame > S.BAD then return math.min(1, slow + dt) end
