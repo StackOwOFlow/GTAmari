@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <unordered_map>
 #include <vector>
 #include "sdk/main.h"
 #include "sdk/nativecaller.h"
@@ -35,14 +36,26 @@ struct Placed {
     float box[6];                               // the piece's own
     float one[12];                              // the matrix of a piece by itself
     uint32_t slot, count;
+    uint64_t parent;                            // the stand-in for it from far away, 0: none
 };
 struct Taken {
     uint64_t section, entity, def, rows, key;
     uint32_t slot;
+    float lo[3], hi[3];
+    uint64_t upKey;                             // its stand-in, to be found again when the game has let the piece itself go; 0: none
+    float upLo[3], upHi[3];
+};
+// A distance of the game's that we changed: of the pieces a stand-in stands for, or where it takes over from them.
+struct Stretched {
+    uint64_t at;
+    uint16_t was;
 };
 
 std::vector<Placed> g_placed;
 std::vector<Taken> g_taken;
+std::vector<Stretched> g_stretched;
+int g_lost = 0, g_back = 0, g_whole = 0;   // after settle(): gone pieces the game has let go, ones shown again, stand-ins left of what is all gone
+uint32_t g_rounds = 0;   // goes up with every gtamap_back
 float g_at[3] = {0, 0, 0};
 float g_reach = 0;
 bool g_wanted = false;
@@ -153,6 +166,19 @@ void frame() {
     inflate();
 }
 
+uint64_t parentOf(uint64_t entity) {
+    uint64_t parent = 0;
+    return rd(entity + 0x80, &parent, 8) ? parent : 0;
+}
+bool close(const float* lo, const float* hi, const Placed& p) {
+    for (int k = 0; k < 3; k++) if (std::abs(lo[k] - p.lo[k]) > 0.3f || std::abs(hi[k] - p.hi[k]) > 0.3f) return false;
+    return true;
+}
+bool same(const Taken& t, const Placed& p) {   // the same piece, wherever the game has it in memory now
+    return t.key == p.key && !t.rows == !p.rows && close(t.lo, t.hi, p);
+}
+bool above(const Taken& t, const Placed& p) { return t.upKey == p.key && close(t.upLo, t.upHi, p); }   // its stand-in
+
 // The box of a piece in the world.
 void extent(const float* m, const float* box, float* lo, float* hi) {
     for (int k = 0; k < 3; k++) {
@@ -163,6 +189,8 @@ void extent(const float* m, const float* box, float* lo, float* hi) {
         }
     }
 }
+
+bool there(const Taken& t);
 
 // Runs as the plugin's script and gives the frame back whenever its millisecond is up.
 void index(float x, float y, float reach, std::vector<Placed>* out) {
@@ -183,6 +211,14 @@ void index(float x, float y, float reach, std::vector<Placed>* out) {
         breathe();
         const size_t n = std::min(size_t(0x10000), all.size() - at);
         if (!rd(slots + at, &all[at], n)) memset(&all[at], 0, n);
+    }
+    // Pieces that are gone, and those that share a stand-in with one, are wanted however far away they are.
+    std::unordered_multimap<uint64_t, Taken> gone;
+    std::unordered_map<uint64_t, bool> shared;
+    for (auto& t : g_taken) {
+        gone.emplace(t.key, t);
+        if (t.upKey) gone.emplace(t.upKey, t);
+        if (const uint64_t up = there(t) ? parentOf(t.entity) : 0) shared[up] = true;
     }
     std::vector<uint64_t> list;
     for (uint32_t i = 0; i < dims[1]; i++) {
@@ -219,7 +255,11 @@ void index(float x, float y, float reach, std::vector<Placed>* out) {
                 p.def = b.def, p.count = count;
                 memcpy(p.lo, b.lo, 12), memcpy(p.hi, b.hi, 12);
             }
-            if (!(p.lo[0] - reach < x && p.hi[0] + reach > x && p.lo[1] - reach < y && p.hi[1] + reach > y)) continue;
+            p.parent = parentOf(e);
+            bool wanted = (p.lo[0] - reach < x && p.hi[0] + reach > x && p.lo[1] - reach < y && p.hi[1] + reach > y) ||
+                          shared.count(e) || (p.parent && shared.count(p.parent));
+            for (auto g = gone.equal_range(p.key); !wanted && g.first != g.second; ++g.first) wanted = same(g.first->second, p) || above(g.first->second, p);
+            if (!wanted) continue;
             out->push_back(p);
         }
     }
@@ -239,11 +279,15 @@ uint64_t hex(const char* json, const char* name) {   // "name":"0x..."
     return at ? strtoull(at + strlen(want), nullptr, 16) : 0;
 }
 
-// Drawn now, and not a coarse stand-in for something far away. A stand-in has the distance its details take over at.
+// Drawn now, itself or its stand-in, and not itself a coarse stand-in for something far away. A stand-in has the distance
+// its details take over at. With a big ball the camera is so far away that many buildings are only there as stand-ins.
 bool real(uint64_t entity) {
     uint64_t drawn = 0;
     uint16_t takes_over = 1;
-    return rd(entity + 0x28, &drawn, 8) && drawn && rd(entity + 0x8A, &takes_over, 2) && !takes_over;
+    if (!rd(entity + 0x8A, &takes_over, 2) || takes_over) return false;
+    for (int i = 0; i < 3 && entity; i++, entity = parentOf(entity))
+        if (rd(entity + 0x28, &drawn, 8) && drawn) return true;
+    return false;
 }
 
 // Piece I of P at M, for a list; false when the list is full.
@@ -269,8 +313,8 @@ void onNear(const char*, const char* json, void*) {
     const float r = float(num(json, "r", 30)), most = float(num(json, "most", 30)), least = float(num(json, "least", 0));
     g_at[0] = at[0], g_at[1] = at[1], g_reach = r + 40;
     char b[512];
-    snprintf(b, sizeof(b), "{\"id\":%d,\"took\":%.1f,\"age\":%llu,\"all\":%zu,\"list\":[", int(num(json, "id", 0)), g_took,
-             g_done ? GetTickCount64() - g_done : 0, g_placed.size());
+    snprintf(b, sizeof(b), "{\"id\":%d,\"took\":%.1f,\"age\":%llu,\"all\":%zu,\"hidden\":%zu,\"far\":%zu,\"lost\":%d,\"back\":%d,\"whole\":%d,\"list\":[", int(num(json, "id", 0)), g_took,
+             g_done ? GetTickCount64() - g_done : 0, g_placed.size(), g_taken.size(), g_stretched.size(), g_lost, g_back, g_whole);
     std::string s = b;
     std::vector<uint8_t> rows;
     struct Found { const Placed* p; uint32_t i; float m[12], away; };
@@ -315,10 +359,20 @@ void show(uint64_t entity, bool on) {
     if (memcmp(reinterpret_cast<void*>(at), kSetHiddenCode, sizeof(kSetHiddenCode)) == 0)
         reinterpret_cast<void (*)(uint64_t, bool, bool)>(at)(entity, !on, true);
 }
+bool hidden(uint64_t entity) {
+    uint8_t flags = 0;
+    return rd(entity + 0x94, &flags, 1) && flags & 0x80;
+}
+const Placed* placed(uint64_t entity);
+void learn(Taken* t) {   // what its stand-in is, while it is there to ask
+    const Placed* up = t->upKey ? nullptr : placed(parentOf(t->entity));
+    if (up) t->upKey = up->key, memcpy(t->upLo, up->lo, 12), memcpy(t->upHi, up->hi, 12);
+}
 // Hides P. False when it isn't there any more, or hidden already.
 bool take(const Placed& p) {
-    Taken t{p.section, p.entity, p.def, p.rows, p.key, p.slot};
+    Taken t{p.section, p.entity, p.def, p.rows, p.key, p.slot, {p.lo[0], p.lo[1], p.lo[2]}, {p.hi[0], p.hi[1], p.hi[2]}};
     if (taken(p.entity) || !there(t)) return false;
+    learn(&t);
     show(t.entity, false);
     g_taken.push_back(t);
     return true;
@@ -329,13 +383,89 @@ const Placed* placed(uint64_t entity) {
     return nullptr;
 }
 
+// The details of a stand-in, and so not itself, are drawn up to this far: the camera of the biggest ball is well within.
+constexpr uint16_t kFar = 901;   // m
+void stretch(uint64_t at) {
+    uint16_t now = 0;
+    if (!rd(at, &now, 2) || now >= kFar || !now) return;
+    if (WriteProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(at), &kFar, 2, nullptr)) g_stretched.push_back({at, now});
+}
+
+// From far away the game draws a stand-in for a building, for that one and its neighbours another, and so on, up to four.
+// Each goes when all it stands for is gone. While some of it is left, its details are drawn from further away instead.
+// Also hides again what the game has loaded anew. Now and then, as stand-ins come and go with the place you are at.
+void settle() {
+    const uint32_t round = g_rounds;
+    double began = ms();
+    auto breathe = [&] {   // false: it is all back, stop
+        if (ms() - began > kBudget) frame(), began = ms();
+        return round == g_rounds;
+    };
+    std::unordered_multimap<uint64_t, const Placed*> keys;
+    for (auto& p : g_placed) keys.emplace(p.key, &p);
+    for (auto& t : g_taken) if (!there(t)) t.section = t.entity = 0;   // the game may have something else there by now
+    for (size_t i = 0; i < g_taken.size(); i++) {
+        if (!there(g_taken[i])) {
+            for (auto k = keys.equal_range(g_taken[i].key); k.first != k.second; ++k.first) {
+                const Placed& p = *k.first->second;
+                Taken t = g_taken[i];
+                t.section = p.section, t.entity = p.entity, t.def = p.def, t.rows = p.rows, t.slot = p.slot;
+                if (!same(t, p) || taken(p.entity) || !there(t)) continue;
+                show(t.entity, false);
+                g_taken[i] = t;
+                break;
+            }
+        } else if (!hidden(g_taken[i].entity)) show(g_taken[i].entity, false);   // loaded anew in the same memory
+        if (!breathe()) return;
+    }
+    for (int level = 0; level < 6; level++) {
+        std::unordered_map<uint64_t, int> gone;   // of each stand-in: how many of its details
+        for (size_t i = 0; i < g_taken.size(); i++) {
+            uint64_t up = 0;
+            if (there(g_taken[i])) learn(&g_taken[i]), up = parentOf(g_taken[i].entity);
+            else for (auto k = keys.equal_range(g_taken[i].upKey); g_taken[i].upKey && k.first != k.second; ++k.first)
+                if (above(g_taken[i], *k.first->second)) { up = k.first->second->entity; break; }
+            if (up) gone[up]++;
+            if (!breathe()) return;
+        }
+        bool more = false;
+        std::unordered_map<uint64_t, bool> part;
+        for (auto& g : gone) {
+            uint16_t children = 0;
+            if (taken(g.first) || !rd(g.first + 0x8C, &children, 2) || !children) continue;
+            const Placed* p = placed(g.first);
+            if (g.second < children) part[g.first] = true;
+            else if (p && take(*p)) more = true;
+            if (!breathe()) return;
+        }
+        if (more) continue;
+        for (auto& p : g_placed) {
+            if (part.count(p.entity)) stretch(p.entity + 0x8A);
+            if (p.parent && part.count(p.parent)) stretch(p.entity + 0x88);
+        }
+        int lost = 0, back = 0, whole = 0;
+        for (size_t i = 0; i < g_taken.size(); i++) {
+            const Taken t = g_taken[i];
+            lost += !there(t);
+            for (auto k = keys.equal_range(t.key); k.first != k.second; ++k.first)
+                if (same(t, *k.first->second) && !hidden(k.first->second->entity) && !take(*k.first->second)) back++;   // some stand there twice
+            if (!breathe()) return;
+        }
+        for (auto& g : gone) {
+            uint16_t children = 0;
+            whole += !hidden(g.first) && rd(g.first + 0x8C, &children, 2) && g.second >= children;
+        }
+        g_lost = lost, g_back = back, g_whole = whole;
+        break;
+    }
+}
+
 void onTake(const char*, const char* json, void*) {
     const Placed* p = placed(hex(json, "e"));
     if (!p || !take(*p)) return;
-    // Its stand-in would show up in its place: that goes too, unless it stands for more than this.
-    uint64_t parent = 0;
+    // Its own stand-ins would show up in its place. Those it shares: settle().
     uint16_t children = 0;
-    if (rd(p->entity + 0x80, &parent, 8) && parent && rd(parent + 0x8C, &children, 2) && children == 1 && (p = placed(parent))) take(*p);
+    for (uint64_t up = p->parent; up && rd(up + 0x8C, &children, 2) && children == 1 && (p = placed(up)) && take(*p);) up = p->parent;
 }
 
 void onRow(const char*, const char* json, void*) {
@@ -370,6 +500,12 @@ void onBack(const char*, const char*, void*) {
         show(t.entity, true);
     }
     g_taken.clear();
+    for (auto& d : g_stretched) {
+        uint16_t now = 0;
+        if (rd(d.at, &now, 2) && now == kFar) WriteProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(d.at), &d.was, 2, nullptr);
+    }
+    g_stretched.clear();
+    g_rounds++;
 }
 
 }  // namespace
@@ -393,6 +529,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD why, void*) {
                 index(g_at[0], g_at[1], g_reach, &found);
                 g_placed.swap(found);
                 g_done = GetTickCount64();
+                if (!g_taken.empty()) settle();
             }
         });
     } else if (why == DLL_PROCESS_DETACH) {
