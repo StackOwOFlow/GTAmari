@@ -76,7 +76,7 @@ your own music, sounds and characters.
 ## Known problems
 
 - The game can crash with a ball over about 40 m.
-- Some people the ball picks up are left standing where they were, and copies of things sometimes reappear.
+- Copies of some objects reappear where the ball picked them up.
 - Your character's hair doesn't grow with the rest of them.
 - A taken building's invisible walls stay in the game: walk into one and you are put on the other side.
 - Rows of more than 30 of the same piece never stick.

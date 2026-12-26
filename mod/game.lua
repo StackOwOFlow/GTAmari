@@ -151,9 +151,18 @@ function G.unbecome(as)
   return true
 end
 
--- The story's own entities, and things held or worn by something else, are not for the ball.
-function G.free(e)
-  return not native("ENTITY::IS_ENTITY_A_MISSION_ENTITY", e) and not native("ENTITY::IS_ENTITY_ATTACHED", e)
+-- The story's own entities, and things held or worn by something else, are not for the ball. People attached to an object
+-- are (they sit on a chair), unless it is BALL itself.
+function G.free(e, kind, ball)
+  if native("ENTITY::IS_ENTITY_A_MISSION_ENTITY", e) then return false end
+  return not native("ENTITY::IS_ENTITY_ATTACHED", e)
+    or kind == "ped" and native("ENTITY::IS_ENTITY_ATTACHED_TO_ANY_OBJECT", e) and not G.on(e, ball)
+end
+-- Most people in the street play a scene (they sit, lean, smoke). It holds them in their place: attached to the ball they
+-- would count as attached and still stay where they were. So it ends at once, and they leave their chair.
+function G.rouse(ped)
+  native("TASK::CLEAR_PED_TASKS_IMMEDIATELY", ped, false, true)
+  G.detach(ped, true)
 end
 -- Out of sight and out of the way, or back. A hidden thing isn't picked up.
 function G.show(e, on)

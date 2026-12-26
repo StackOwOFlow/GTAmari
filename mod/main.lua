@@ -203,7 +203,7 @@ local function start()
   local radius = d and size.longest(d) / 2 or BALL_RADIUS
   game.solid(e, false)
   ball = {entity = e, pos = at, rot = V.identity(), radius = radius, least = radius, angle = angle, items = {},
-    count = 0, scan_at = 0, last = vh.ticks(), vel = V.new(0, 0, 0), stood = p, level = p.z - FEET, ground = p.z - FEET, hit_at = 0, hits = {n = 0, last = 0}, loose = {}, buried = {},
+    count = 0, look = 0, scan_at = 0, last = vh.ticks(), vel = V.new(0, 0, 0), stood = p, level = p.z - FEET, ground = p.z - FEET, hit_at = 0, hits = {n = 0, last = 0}, loose = {}, buried = {},
     near = {}, fit = {}, taken = {}, gone = {}, rows = {}, copies = {}, map_at = 0, fit_at = 0, hop_at = 0, reach = 0,
     size = 1, asked = 1, sized = 1, lifted = 0, radii = 0, frame = 16, slow = 0, copy_at = 0, kind = 0,
     base = radius, core = radius, core_to = radius, scale = 1, asked_scale = 1, bury_at = 0, goal = goal.new()}
@@ -226,7 +226,7 @@ end
 local function pickable(e, kind)
   if e == ball.entity then return nil end
   local d, model = game.dims(e, kind)   -- the cheapest first: there can be hundreds around a big ball
-  if not d or not size.sticks(d, ball.radius) or refused[model] or not game.free(e) or not game.visible(e)
+  if not d or not size.sticks(d, ball.radius) or refused[model] or not game.free(e, kind, ball.entity) or not game.visible(e)
     or e == game.me() or flying(e, model) then return nil end
   return d
 end
@@ -361,6 +361,8 @@ local function take(e, kind, d)
     return sound.play("pop")
   end
   ball.items[#ball.items + 1] = item   -- first, so an error below still puts it back
+  if kind == "ped" then game.rouse(e) end
+  item.ped = kind == "ped"
   game.solid(e, false)
   if not hold(e, offset, rot) and not (item.pin and swap(item, offset, rot)) then
     refused[model] = true
@@ -374,6 +376,19 @@ local function take(e, kind, d)
   ball.count, ball.radii = ball.count + 1, ball.radii + size.radius(d)
   sound.play(size.radius(d) > ball.radius * LARGE and "thud" or "pop")
   if #ball.items > MOST_ITEMS then bury(smallest()) end
+end
+
+-- One thing a frame: a person who isn't where they stuck (the game gave them something to do) goes back on the ball.
+local ASTRAY = 2   -- m
+local function look_after()
+  ball.look = ball.look % math.max(1, #ball.items) + 1
+  local item = ball.items[ball.look]
+  if not item or not item.ped or not game.exists(item.entity) then return end
+  local e = item.entity
+  if game.on(e, ball.entity) and V.dist(game.pos(e), core_pos()) < V.len(item.offset) + ASTRAY then return end
+  game.rouse(e)
+  game.solid(e, false)
+  hold(e, item.offset, item.offset_rot)
 end
 
 -- The ball ran into something that pushed it AWAY: hard hits in a row cost the items that stuck last, the outermost ones.
@@ -1106,6 +1121,7 @@ local function step()
 
   timed("scan", scan)
   if not ball then return end
+  look_after()
   if now >= ball.fit_at then
     ball.fit_at = now + BIG_SCAN_MS / 2
     timed("map", scan_map)

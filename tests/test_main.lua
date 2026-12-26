@@ -340,6 +340,55 @@ test("people and cars stick once the ball is big, and the smallest item goes bac
   ok(on_it <= 180, on_it .. " items")
 end)
 
+local function crowd_round()   -- a ball big enough for people, and one who plays a scene in its way
+  W.load()
+  local y = 2.0
+  for i = 1, 260 do
+    local h = 0.11 * 1.012 ^ i
+    W.thing("object", V.new(0, y, h), V.new(h, h, h))
+    y = y + 2 * h + 0.3
+  end
+  return W.thing("ped", V.new(0, y + 5, 1), V.new(0.3, 0.3, 0.9), {scene = true}), math.ceil((y + 20) / 6 / 0.016)
+end
+local function off_by(e) return V.dist(fake.natives["ENTITY::GET_ENTITY_COORDS"](e), W.ball.pos) end
+
+test("someone who plays a scene comes along with the ball and doesn't stay standing there", function()
+  local person, frames = crowd_round()
+  on()
+  W.walk(0, 6, frames)
+  eq(errors(), nil, "errors")
+  eq(person.parent, W.ball, "on the ball")
+  ok(off_by(person) < 12 and person.scene == nil, "not where it was: " .. off_by(person))
+end)
+
+test("someone on a chair is picked up from it", function()
+  local person, frames = crowd_round()
+  local chair = W.thing("object", V.new(person.pos.x, person.pos.y, 1), V.new(0.3, 0.3, 0.5), {mission = true})
+  person.parent, person.offset, person.offset_rot = chair, V.new(0, 0, 0), V.new(0, 0, 0)
+  on()
+  W.walk(0, 6, frames)
+  eq(errors(), nil, "errors")
+  eq(person.parent, W.ball, "on the ball")
+end)
+
+test("someone who slips off the ball, or back into a scene, is put on it again; off, they are home", function()
+  local person, frames = crowd_round()
+  local home = V.new(person.pos.x, person.pos.y, person.pos.z)
+  on()
+  W.walk(0, 6, frames)
+  person.parent = nil
+  fake.frame(300)
+  eq(person.parent, W.ball, "slipped off")
+  person.scene, person.pos = true, V.new(home.x, home.y - 40, home.z)
+  fake.frame(300)
+  eq(person.scene, nil, "in a scene")
+  eq(person.parent, W.ball, "on the ball again")
+  fake.press("PAGEDOWN")
+  eq(errors(), nil, "errors")
+  eq(person.parent, nil, "off")
+  close(V.dist(person.pos, home), 0, "home")
+end)
+
 test("the story's things, held things, and the player are left alone", function()
   W.load()
   local small = V.new(0.05, 0.05, 0.05)

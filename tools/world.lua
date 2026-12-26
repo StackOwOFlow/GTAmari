@@ -8,7 +8,7 @@ local BALL = 0x3825F6DC8F9E6116
 -- Where E is now, through whatever it is attached to: position, rotation matrix.
 function W.frame(e)
   local rot = V.from_euler(e.rot or {x = 0, y = 0, z = e.heading or 0})
-  if not e.parent then return e.pos, rot end
+  if not e.parent or e.scene then return e.pos, rot end   -- SCENE: attached or not, it holds a person in their place
   local p, r = W.frame(e.parent)
   return V.add(p, V.apply(r, e.offset)), V.mul(r, V.from_euler(e.offset_rot))
 end
@@ -94,6 +94,8 @@ function W.setup()
   n["ENTITY::IS_ENTITY_A_MISSION_ENTITY"] = function(e) return e.mission == true end
   n["ENTITY::IS_ENTITY_ATTACHED"] = function(e) return e.parent ~= nil end
   n["ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY"] = function(e, to) return e.parent ~= nil and e.parent == to end
+  n["ENTITY::IS_ENTITY_ATTACHED_TO_ANY_OBJECT"] = function(e) return e.parent ~= nil and e.parent.kind == "object" end
+  n["TASK::CLEAR_PED_TASKS_IMMEDIATELY"] = function(e) e.scene = nil end
   n["ENTITY::IS_ENTITY_DEAD"] = function(e) return e.dead == true end
   n["ENTITY::ATTACH_ENTITY_TO_ENTITY"] = function(e, to, _, offset, rot)
     assert(e.kind ~= "object" or (e.pins or 0) > 0, "an object that isn't pinned: the game would forget its handle")
