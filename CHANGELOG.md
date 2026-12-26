@@ -1,0 +1,13 @@
+# Changelog
+
+## 0.1.0
+
+First public version.
+
+- A ball that rolls ahead of you and picks up props, people and vehicles by size. Everything goes back when the round ends.
+- Buildings, walls, fences, trees and, if you want, streets, with the plugin `GTAmariMap.asi`.
+- The ball, your character and the camera grow along.
+- Goals from 2 to 40 m against a clock that can be turned off.
+- Crashes that knock things off, floating and diving, fish.
+- Settings for your own character, ball, music and sounds.
+- Rivet, a character made for this project, as a source model.

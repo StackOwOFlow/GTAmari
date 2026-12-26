@@ -1,0 +1,13 @@
+dist/
+# your own music, sounds and characters stay on your PC
+*.mp3
+*.flac
+*.m4a
+mod/*-*.wav
+*.character
+characters/*-fitted.glb
+mod/*.ini
+!mod/manifest.ini
+*.tmp
+plugin/out/
+plugin/*.asi
