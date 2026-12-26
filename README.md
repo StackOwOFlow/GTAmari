@@ -17,6 +17,7 @@ trees and whole buildings. Turn it off and everything goes back to where it was 
 
 - **Everything sticks, by size:** props, people, vehicles and, with the plugin, buildings, walls, fences and trees.
 - **You see it grow:** the ball gets bigger, so does your character, and the camera moves back.
+- **What you take stays gone:** also when you look back from far away or return later in the round.
 - **Goals and a clock:** six sizes to reach, from 2 m to 40 m. The clock can be turned off.
 - **Water:** the ball floats, dives with you, and picks up fish.
 - **Crashes:** three hard hits in a row knock things off.
@@ -75,11 +76,13 @@ your own music, sounds and characters.
 
 ## Known problems
 
-- The game can crash with a ball over about 40 m.
-- Copies of some objects reappear where the ball picked them up.
+- The game can still crash with a very big ball, though rarely now. In testing most rounds to between 60 and 100 m ended
+  well, and one crashed at 88 m. The cause isn't known yet.
+- Now and then a copy of a small object reappears where the ball picked it up, and a taken building can show for a moment.
 - Your character's hair doesn't grow with the rest of them.
 - A taken building's invisible walls stay in the game: walk into one and you are put on the other side.
 - Rows of more than 30 of the same piece never stick.
+- At 100 m the ball is full: it keeps rolling but takes nothing more.
 - Nothing stops the game's autosave while you play as another character. Use a save you can spare.
 - The sounds don't follow the game's volume settings.
 
