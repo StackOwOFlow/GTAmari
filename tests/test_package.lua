@@ -1,4 +1,4 @@
--- What goes in the zip: tools/package.ps1 takes every file in mod/ plus the README, the changelog and the licence.
+-- What goes in the zip: tools/package.ps1 takes every file in mod/, the plugin, the README, the changelog and the licences.
 -- Run offline: lua tools/test.lua
 local settings = dofile("mod/core/settings.lua")
 local goal = dofile("mod/core/goal.lua")

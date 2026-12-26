@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.1.1
 
-- Buildings the ball took stay gone when you look back from far away or return later (rebuild the plugin for this one).
+- One zip with everything in it, the plugin too: drop it on ViceHook's `install.bat`.
+- Buildings the ball took stay gone when you look back from far away or return later.
 - People who sit, lean or stand in a scene come along with the ball.
 - A new copy the game puts where the ball took an object is hidden for the round.
 

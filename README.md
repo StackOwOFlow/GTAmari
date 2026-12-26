@@ -4,7 +4,7 @@ Katamari Damacy-like gameplay mod for GTA VI's story mode, with its own characte
 is small enough sticks to it. The ball grows, so bigger things stick next: signs and hydrants, then people and cars, then
 trees and whole buildings. Turn it off and everything goes back to where it was found.
 
-**Early version (0.1.0).** It has been played in the real game, but expect rough edges. Save your game before you try it.
+**Early version (0.1.1).** It has been played in the real game, but expect rough edges. Save your game before you try it.
 
 | | |
 |---|---|
@@ -26,20 +26,47 @@ trees and whole buildings. Turn it off and everything goes back to where it was 
 
 [docs/FEATURES.md](docs/FEATURES.md) has all of it in detail.
 
-## You need
-
-- Your own copy of GTA VI. If the mod doesn't support your game's build, it says so and doesn't start.
-- [ViceHook](https://github.com/0x000NULL/vicehook) 0.30.0 or newer, with `ViceLua.asi` or `ViceMenu.asi` in the mods folder.
-- For buildings, trees and growing: the plugin `GTAmariMap.asi`, which you build from `plugin/` (see below).
-
 ## Install
 
-1. Copy everything in `mod/` to `scripts\gtamari` in your mods folder, so that you get
-   `mods\scripts\gtamari\main.lua`.
-2. Build the plugin with `sh plugin/build.sh` (needs [zig](https://ziglang.org)) and put `plugin/GTAmariMap.asi` in the
-   mods folder, beside `ViceLua.asi`. Without it the mod works, but the map stays put and nothing changes size.
+You need your own copy of GTA VI that already runs on your PC. If the mod doesn't support your game's build, it says so
+and doesn't start.
 
-To remove it, delete `scripts\gtamari` and `GTAmariMap.asi`. The mod changes no game files.
+1. **Get ViceHook**, the mod loader. Download the `windows-x64` zip from
+   [its latest release](https://github.com/0x000NULL/vicehook/releases/latest), unzip it, and run `install.bat`. It finds
+   your game by itself. When it asks for a menu, any answer works. Already have it? You need
+   [ViceHook](https://github.com/0x000NULL/vicehook) 0.30.0 or newer.
+2. **Get GTAmari.** Download `gtamari-<version>.zip` from
+   [the latest release](https://github.com/StackOwOFlow/GTAmari/releases/latest). Don't unzip it.
+3. **Close the game, then drag the GTAmari zip onto `install.bat`** in the ViceHook folder.
+
+Start the game, load your save, get out of any vehicle and press **Page Down** (or L1 + D-pad Down). A ball appears in
+front of you: walk into things.
+
+**Update:** drag the new zip onto `install.bat` the same way.
+
+**Remove:** open a command prompt in the ViceHook folder and run `install.bat -RemoveMod gtamari`. This also
+removes your settings and any music or sounds you put in its folder. The mod changes no game files.
+
+<details>
+<summary>Install by hand</summary>
+
+Unzip the GTAmari zip. In your mods folder (the one with `ViceHook.dll`), put:
+
+- the `scripts` folder, so that you get `scripts\gtamari\main.lua`
+- `GTAmariMap.asi` from the `asi` folder, beside `ViceHook.dll`
+
+`ViceLua.asi` or `ViceMenu.asi` from ViceHook has to be in the mods folder too. To remove the mod, delete
+`scripts\gtamari` and `GTAmariMap.asi`.
+</details>
+
+### If it doesn't work
+
+| What you see | What to do |
+|---|---|
+| Page Down does nothing | Look for `ViceHook.log` in your mods folder. No such file, or an old one: the game didn't load ViceHook. See [ViceHook's launcher list](https://github.com/0x000NULL/vicehook/blob/main/docs/wiki/launchers.md) |
+| The ball works, but buildings never stick and you don't grow | `GTAmariMap.asi` isn't in the mods folder. Install the zip again |
+| "Get out of the vehicle first" | Do that, then press Page Down again |
+| Your antivirus complains | The plugin isn't signed, and it changes the running game, as mods do. You can [build it yourself](#for-developers) instead |
 
 ## Play
 
@@ -92,7 +119,9 @@ If something goes wrong, `ViceHook.log` in the mods folder says what.
 
 - `mod/` is what gets installed: `main.lua` is the mode, `game.lua` has every call into the game, `core/` is pure maths.
 - `lua tools/test.lua` runs the tests without the game (Lua 5.4 or newer).
-- `powershell -ExecutionPolicy Bypass -File tools\package.ps1` runs the tests and zips `mod/`. The plugin isn't in the zip.
+- `sh plugin/build.sh` builds the plugin `GTAmariMap.asi` on a Mac or Linux PC (needs [zig](https://ziglang.org)).
+- `powershell -ExecutionPolicy Bypass -File tools\package.ps1` runs the tests and makes the zip players install, plugin
+  included.
 - `tools/make-sounds.lua`, `tools/make-music.py` and `tools/make-character.py` make the sounds, the tune and Rivet again.
 
 [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) explains the design and the traps.
