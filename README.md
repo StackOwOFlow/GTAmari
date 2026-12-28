@@ -4,7 +4,7 @@ Katamari Damacy-like gameplay mod for GTA VI's story mode, with its own characte
 is small enough sticks to it. The ball grows, so bigger things stick next: signs and hydrants, then people and cars, then
 trees and whole buildings. Turn it off and everything goes back to where it was found.
 
-**Early version (0.1.1).** It has been played in the real game, but expect rough edges. Save your game before you try it.
+**Early version (0.1.2).** It has been played in the real game, but expect rough edges. Save your game before you try it.
 
 | | |
 |---|---|
@@ -52,7 +52,8 @@ removes your settings and any music or sounds you put in its folder. The mod cha
 
 Unzip the GTAmari zip. In your mods folder (the one with `ViceHook.dll`), put:
 
-- the `scripts` folder, so that you get `scripts\gtamari\main.lua`
+- the whole `scripts` folder, so that you get `scripts\gtamari\main.lua`. The `gtamari` folder by itself beside
+  `ViceHook.dll` does nothing
 - `GTAmariMap.asi` from the `asi` folder, beside `ViceHook.dll`
 
 `ViceLua.asi` or `ViceMenu.asi` from ViceHook has to be in the mods folder too. To remove the mod, delete
@@ -64,6 +65,8 @@ Unzip the GTAmari zip. In your mods folder (the one with `ViceHook.dll`), put:
 | What you see | What to do |
 |---|---|
 | Page Down does nothing | Look for `ViceHook.log` in your mods folder. No such file, or an old one: the game didn't load ViceHook. See [ViceHook's launcher list](https://github.com/0x000NULL/vicehook/blob/main/docs/wiki/launchers.md) |
+| Page Down does nothing, and `ViceHook.log` is new | The `gtamari` folder is in the wrong place. It has to be `scripts\gtamari` in your mods folder, not beside `ViceHook.dll`. Make the `scripts` folder if there is none, or drag the zip onto `install.bat` |
+| "a buffer isn't where it was expected" | ViceHook 0.31.0 and newer need GTAmari 0.1.2 |
 | The ball works, but buildings never stick and you don't grow | `GTAmariMap.asi` isn't in the mods folder. Install the zip again |
 | "Get out of the vehicle first" | Do that, then press Page Down again |
 | Your antivirus complains | The plugin isn't signed, and it changes the running game, as mods do. You can [build it yourself](#for-developers) instead |

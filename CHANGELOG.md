@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2
+
+- Works with ViceHook 0.31.0 and newer too. It refused to start there: "a buffer isn't where it was expected".
+- When the mod's folder is in the wrong place, `ViceHook.log` says so, and so does the game when you press Page Down.
+
 ## 0.1.1
 
 - One zip with everything in it, the plugin too: drop it on ViceHook's `install.bat`.

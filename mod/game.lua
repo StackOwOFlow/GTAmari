@@ -1,4 +1,4 @@
--- The game layer: every native the mod uses, behind plain functions. Checked against ViceHook 0.30.0.
+-- The game layer: every native the mod uses, behind plain functions. Checked against ViceHook 0.30.0 to 0.36.0's source.
 local V = require("core.vec")
 local S = require("core.size")
 local G = {}
@@ -6,10 +6,11 @@ local native = vh.native
 
 -- ---- memory ----------------------------------------------------------------------------------------------------
 -- Natives that answer through a pointer can write 16 bytes at a time, which faults on memory that isn't 16-byte
--- aligned, and vh.buffer's isn't. So: ask for more, find the buffer's address, and pass an aligned address inside it.
+-- aligned, and vh.buffer's isn't before ViceHook 0.31.0. So: ask for more, find the buffer's address, and pass an
+-- aligned address inside it.
 -- vh has no call for the address. It is worked out from tostring(buffer) and proved with vh.mem_read before use.
 
-local HEADER = 8   -- ViceHook 0.30.0 keeps the buffer's size (8 bytes) in front of its bytes
+local HEADER = 8   -- the buffer's size. Next come its bytes (ViceHook 0.30.0) or a pointer to them (0.31.0 and newer)
 local MAGIC = 0x4B4154414D415249
 
 local function hex(s) return s and #s <= 16 and math.tointeger(tonumber(s, 16)) or nil end
@@ -20,7 +21,13 @@ function G.aligned(size)
   if not at then return nil, "a buffer's address can't be read" end
   at = at + HEADER
   buf:set_i64(0, MAGIC)
-  if vh.mem_read(at, 8) ~= string.pack("<i8", MAGIC) then return nil, "a buffer isn't where it was expected" end
+  local magic = string.pack("<i8", MAGIC)
+  local there = vh.mem_read(at, 8)
+  if there and there ~= magic then
+    at = string.unpack("<i8", there)
+    there = vh.mem_read(at, 8)
+  end
+  if there ~= magic then return nil, "a buffer isn't where it was expected" end
   buf:set_i64(0, 0)
   local skip = -at % 16
   return {buf = buf, skip = skip, address = at + skip}

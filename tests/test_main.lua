@@ -452,6 +452,14 @@ test("getting into a vehicle or dying ends it", function()
   eq(active(), false, "dead")
 end)
 
+test("it starts with the buffers of ViceHook 0.31.0 and newer", function()
+  W.load()
+  fake.new_buffers = true
+  on()
+  eq(active(), true, "active")
+  eq(errors(), nil, "errors")
+end)
+
 test("without a provable buffer address it refuses to start", function()
   W.load()
   fake.mod_vh.mem_read = function() return nil end

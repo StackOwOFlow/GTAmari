@@ -554,6 +554,26 @@ void makeCopies() {
     }
 }
 
+// Without the Lua side nothing answers the hotkey, not even with an error. Most often its folder was put beside this
+// file instead of in scripts\\. The log says so, and so does the screen when Page Down is pressed.
+bool luaMissing(HMODULE self) {
+    wchar_t path[MAX_PATH];
+    const DWORD n = GetModuleFileNameW(self, path, MAX_PATH);
+    if (!n || n >= MAX_PATH) return false;
+    std::wstring dir(path, n);
+    dir.resize(dir.find_last_of(L'\\') + 1);
+    if (GetFileAttributesW((dir + L"scripts\\gtamari\\main.lua").c_str()) != INVALID_FILE_ATTRIBUTES) return false;
+    logLine("GTAmari can't start: there is no scripts\\gtamari\\main.lua in the mods folder. "
+            "Move the gtamari folder into the scripts folder, or drop the zip on ViceHook's install.bat");
+    return true;
+}
+void sayMissing() {
+    static bool held;
+    const bool down = GetAsyncKeyState(VK_NEXT) & 0x8000;
+    if (down && !held) showNotification("GTAmari can't start: its folder has to be mods\\scripts\\gtamari");
+    held = down;
+}
+
 }  // namespace
 
 BOOL APIENTRY DllMain(HMODULE module, DWORD why, void*) {
@@ -569,7 +589,9 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD why, void*) {
             eventSubscribe(self, "gtamap_drop", onDrop, nullptr);
             eventSubscribe(self, "gtamap_size", onSize, nullptr);
             eventSubscribe(self, "gtamap_ball", onBall, nullptr);
+            const bool missing = luaMissing(self);
             for (;; frame()) {
+                if (missing) sayMissing();
                 if (!g_wanted) continue;
                 g_wanted = false;
                 static std::vector<Placed> found;   // static: a fiber that is ended doesn't unwind

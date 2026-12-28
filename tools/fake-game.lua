@@ -1225,10 +1225,11 @@ local function api()
   vh.model_hash = vh.joaat
   -- vh.buffer: the same methods and bounds as ViceHook's, over a byte string.
   -- As in ViceHook 0.30.0, tostring shows where the userdata is and its bytes start 8 further (so 8 off 16-byte
-  -- alignment). fake.at(address) -> buffer, offset finds one again; vh.mem_read reads them.
+  -- alignment). With fake.new_buffers, as in 0.31.0 and newer: size, a pointer to the bytes, then the bytes, aligned.
+  -- fake.at(address) -> buffer, offset finds one again; vh.mem_read reads them.
   local Buffer = {}
   Buffer.__index = Buffer
-  Buffer.__tostring = function(b) return string.format("vh.buffer: %016X", b.address - 8) end
+  Buffer.__tostring = function(b) return string.format("vh.buffer: %016X", b.userdata) end
   local function span(b, off, n)
     if math.type(off) ~= "integer" or off < 0 or off + n > #b.bytes then
       fail("offset " .. tostring(off) .. " and " .. n .. " bytes are past the buffer's " .. #b.bytes)
@@ -1254,8 +1255,13 @@ local function api()
   function Buffer.size(b) return #b.bytes end
   function vh.buffer(n)
     if math.type(n) ~= "integer" or n < 1 or n > 65536 then fail("a buffer is 1 to 65536 bytes") end
-    local b = setmetatable({bytes = string.rep("\0", n), address = fake.next_address + 8}, Buffer)
-    fake.next_address = fake.next_address + (n + 8 + 15) // 16 * 16
+    local at = fake.next_address
+    local b = setmetatable({bytes = string.rep("\0", n), userdata = at, address = at + 8}, Buffer)
+    if fake.new_buffers then
+      b.userdata, b.address = at + 8, at + 32   -- Lua's own memory is only 8-byte aligned
+      fake.memory[at + 16] = string.pack("<i8", b.address)
+    end
+    fake.next_address = at + (n + 32 + 15) // 16 * 16
     fake.buffers[#fake.buffers + 1] = b
     return b
   end
@@ -2049,7 +2055,7 @@ function fake.at(address)
   end
 end
 function fake.reset()
-  fake.buffers, fake.next_address = {}, 0x20000000
+  fake.buffers, fake.next_address, fake.new_buffers = {}, 0x20000000, false
   fake.kept = {}
   fake.files, fake.models, fake.refuse, fake.part_ids = {}, {}, {}, setmetatable({}, {__index = function(_, id)
     return id > 0 end})
